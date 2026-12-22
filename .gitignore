@@ -1,0 +1,24 @@
+# Local user data & autosave
+autosave_project.json
+youtube_auth.json
+config.json
+*.log
+
+# User media, exports, downloads & custom fonts
+exports/*
+!exports/.gitkeep
+media/*
+!media/.gitkeep
+downloads/*
+!downloads/.gitkeep
+import_panels/*
+!import_panels/.gitkeep
+cache_import/*
+!cache_import/.gitkeep
+fonts/*
+!fonts/.gitkeep
+
+# OS & Node artifacts
+node_modules/
+.DS_Store
+Thumbs.db
