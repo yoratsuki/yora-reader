@@ -1,0 +1,26 @@
+# User data, konfigurasi, dan profil browser (jangan pernah di-commit)
+config.json
+chrome-profile/
+import_panels/
+downloads/
+chapters/
+
+# File gambar sementara & artefak temp
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.gif
+*.tmp
+*.tmp.*
+*.temp.*
+tmp_*.*
+temp_*.*
+*.part
+
+# Dependensi & file OS (berjaga-jaga)
+node_modules/
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log

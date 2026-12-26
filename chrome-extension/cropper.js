@@ -1,0 +1,411 @@
+(() => {
+  if (window.__yoraCropperMounted) {
+    if (typeof window.__yoraToggleCropActive === "function") {
+      window.__yoraToggleCropActive();
+    }
+    return;
+  }
+  window.__yoraCropperMounted = true;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    #yora-bar {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: #14161b; color: #e8eaed; border: 1px solid #2e323e;
+      border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 10px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 12.5px;
+      z-index: 2147483647; box-shadow: 0 12px 32px rgba(0,0,0,0.65);
+    }
+    #yora-bar button {
+      border: 1px solid #2e323e; background: #242731; color: #fff; padding: 6px 10px;
+      border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    #yora-bar button.primary { background: #10b981; border-color: #10b981; color: #042117; }
+    #yora-bar button.cyan { background: #06b6d4; border-color: #06b6d4; color: #041e26; }
+    #yora-bar button.danger { background: transparent; border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+    #yora-overlay {
+      position: fixed; inset: 0; z-index: 2147483646; cursor: crosshair;
+      user-select: none; display: none;
+    }
+    #yora-box {
+      position: absolute; border: 2px solid #ffffff;
+      box-shadow: 0 0 0 9999px rgba(0,0,0,0.62); cursor: move;
+    }
+    #yora-box .yh { position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed rgba(255,255,255,0.45); pointer-events: none; }
+    #yora-box .yv { position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px dashed rgba(255,255,255,0.45); pointer-events: none; }
+    #yora-box .h { position: absolute; background: #fff; border-radius: 999px; box-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+    #yora-box .h.nw, #yora-box .h.ne, #yora-box .h.sw, #yora-box .h.se { width: 12px; height: 12px; }
+    #yora-box .h.n, #yora-box .h.s { width: 34px; height: 8px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+    #yora-box .h.e, #yora-box .h.w { width: 8px; height: 34px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+    #yora-box .h.nw { top: -6px; left: -6px; cursor: nwse-resize; }
+    #yora-box .h.ne { top: -6px; right: -6px; cursor: nesw-resize; }
+    #yora-box .h.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+    #yora-box .h.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+    #yora-box .h.n { top: -4px; } #yora-box .h.s { bottom: -4px; }
+    #yora-box .h.e { right: -4px; } #yora-box .h.w { left: -4px; }
+    #yora-toast {
+      position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+      background: #14161b; color: #34d399; border: 1px solid #10b981;
+      padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      z-index: 2147483647; display: none; font-family: sans-serif;
+    }
+  `;
+  document.head.appendChild(style);
+
+  const overlay = document.createElement("div");
+  overlay.id = "yora-overlay";
+  overlay.innerHTML = `
+    <div id="yora-box">
+      <div class="yh"></div><div class="yv"></div>
+      <div class="h nw" data-h="nw"></div><div class="h n" data-h="n"></div><div class="h ne" data-h="ne"></div>
+      <div class="h e" data-h="e"></div><div class="h se" data-h="se"></div><div class="h s" data-h="s"></div>
+      <div class="h sw" data-h="sw"></div><div class="h w" data-h="w"></div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  const bar = document.createElement("div");
+  bar.id = "yora-bar";
+  bar.innerHTML = `
+    <span style="font-weight:700;color:#34d399">✂️ Yora Crop</span>
+    <button id="yb-toggle" class="primary">Pilih Area (C)</button>
+    <button id="yb-save" class="cyan" style="display:none">Simpan Panel (V)</button>
+    <span id="yb-count" style="color:#9aa0ab">C: Crop &bull; V: Simpan &bull; Ctrl+Z: Undo</span>
+    <button id="yb-exit" class="danger">Tutup</button>
+  `;
+  document.body.appendChild(bar);
+
+  const toast = document.createElement("div");
+  toast.id = "yora-toast";
+  document.body.appendChild(toast);
+
+  const boxEl = overlay.querySelector("#yora-box");
+  const toggleBtn = bar.querySelector("#yb-toggle");
+  const saveBtn = bar.querySelector("#yb-save");
+  const countEl = bar.querySelector("#yb-count");
+  const exitBtn = bar.querySelector("#yb-exit");
+
+  let active = false;
+  let undoStack = [];
+  let box = { x: 0, y: 0, w: 0, h: 0 };
+  let toastTimer = null;
+
+  try {
+    const saved = JSON.parse(localStorage.getItem("yora_last_crop_box") || "null");
+    if (saved && saved.w >= 20 && saved.h >= 20) box = saved;
+  } catch (_) {}
+
+  function rememberBox() {
+    try { localStorage.setItem("yora_last_crop_box", JSON.stringify(box)); } catch (_) {}
+  }
+
+  function showToast(msg, isErr = false) {
+    toast.textContent = msg;
+    toast.style.color = isErr ? "#f87171" : "#34d399";
+    toast.style.borderColor = isErr ? "#ef4444" : "#10b981";
+    toast.style.display = "block";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.style.display = "none"; }, 2200);
+  }
+
+  function syncBox() {
+    boxEl.style.left = `${box.x}px`;
+    boxEl.style.top = `${box.y}px`;
+    boxEl.style.width = `${box.w}px`;
+    boxEl.style.height = `${box.h}px`;
+  }
+
+  function setActive(on) {
+    active = on;
+    overlay.style.display = on ? "block" : "none";
+    saveBtn.style.display = on ? "inline-block" : "none";
+    toggleBtn.textContent = on ? "Lanjut Scroll (C)" : "Pilih Area (C)";
+    if (on) {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (box.w < 20 || box.h < 20) {
+        box = { x: Math.round(vw * 0.25), y: Math.round(vh * 0.15), w: Math.round(vw * 0.5), h: Math.round(vh * 0.65) };
+      } else {
+        box.w = Math.min(box.w, vw);
+        box.h = Math.min(box.h, vh);
+        box.x = Math.max(0, Math.min(box.x, vw - box.w));
+        box.y = Math.max(0, Math.min(box.y, vh - box.h));
+      }
+      syncBox();
+    }
+  }
+  window.__yoraToggleCropActive = () => setActive(!active);
+
+  overlay.addEventListener("mousedown", e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const sx = e.clientX, sy = e.clientY;
+    const sb = { ...box };
+    const h = e.target.dataset?.h || null;
+    const isMove = !h && e.target === boxEl;
+    const isNew = !h && !isMove;
+    const MIN = 20;
+
+    const onMove = mv => {
+      const dx = mv.clientX - sx, dy = mv.clientY - sy;
+      const vw = window.innerWidth, vh = window.innerHeight;
+      if (isNew) {
+        const cx = Math.max(0, Math.min(mv.clientX, vw));
+        const cy = Math.max(0, Math.min(mv.clientY, vh));
+        box.x = Math.min(sx, cx); box.y = Math.min(sy, cy);
+        box.w = Math.max(MIN, Math.abs(cx - sx)); box.h = Math.max(MIN, Math.abs(cy - sy));
+      } else if (isMove) {
+        box.x = Math.max(0, Math.min(sb.x + dx, vw - sb.w));
+        box.y = Math.max(0, Math.min(sb.y + dy, vh - sb.h));
+      } else {
+        let l = sb.x, t = sb.y, r = sb.x + sb.w, b = sb.y + sb.h;
+        if (h.includes("w")) l = Math.max(0, Math.min(sb.x + dx, r - MIN));
+        if (h.includes("e")) r = Math.min(vw, Math.max(sb.x + sb.w + dx, l + MIN));
+        if (h.includes("n")) t = Math.max(0, Math.min(sb.y + dy, b - MIN));
+        if (h.includes("s")) b = Math.min(vh, Math.max(sb.y + sb.h + dy, t + MIN));
+        box = { x: l, y: t, w: r - l, h: b - t };
+      }
+      syncBox();
+    };
+    const onUp = () => {
+      rememberBox();
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  });
+
+  // === Native HD Source Cropper v2.9 (Referer bypass + Canvas support + Multi-Image Stitch) ===
+  const hdImgCache = new Map();
+
+  function findIntersectingSourcesForBox(b) {
+    const bArea = b.w * b.h;
+    if (bArea <= 0) return [];
+    const hits = [];
+    let coveredArea = 0;
+
+    for (const el of document.querySelectorAll("img, canvas")) {
+      if (el.closest("#yora-overlay, #yora-bar, #yora-toast")) continue;
+      const isCanvas = el.tagName === "CANVAS";
+      const srcW = isCanvas ? el.width : el.naturalWidth;
+      const srcH = isCanvas ? el.height : el.naturalHeight;
+      if ((!isCanvas && !el.complete) || srcW < 150 || srcH < 150) continue;
+
+      const r = el.getBoundingClientRect();
+      if (r.width < 40 || r.height < 40) continue;
+
+      const ix1 = Math.max(b.x, r.left);
+      const iy1 = Math.max(b.y, r.top);
+      const ix2 = Math.min(b.x + b.w, r.right);
+      const iy2 = Math.min(b.y + b.h, r.bottom);
+      if (ix2 <= ix1 || iy2 <= iy1) continue;
+
+      const overlap = (ix2 - ix1) * (iy2 - iy1);
+      coveredArea += overlap;
+      hits.push({ el, isCanvas, rect: r, srcW, srcH, ix1, iy1, ix2, iy2 });
+    }
+
+    if (hits.length === 0 || coveredArea / bArea < 0.5) return [];
+    return hits;
+  }
+
+  async function resolveHdDrawable(hit) {
+    if (hit.isCanvas) {
+      // Uji apakah canvas tidak tainted sebelum dipakai langsung
+      try {
+        const test = document.createElement("canvas");
+        test.width = 1; test.height = 1;
+        test.getContext("2d").drawImage(hit.el, 0, 0, 1, 1);
+        test.toDataURL();
+        return { drawable: hit.el, srcW: hit.el.width, srcH: hit.el.height };
+      } catch (_) {
+        return null;
+      }
+    }
+
+    const src = hit.el.currentSrc || hit.el.src;
+    if (!src) return null;
+
+    // Jika same-origin atau data:/blob:, coba langsung tanpa round-trip background
+    if (src.startsWith("data:") || src.startsWith("blob:")) {
+      return { drawable: hit.el, srcW: hit.el.naturalWidth, srcH: hit.el.naturalHeight };
+    }
+    try {
+      if (new URL(src, location.href).origin === location.origin) {
+        const test = document.createElement("canvas");
+        test.width = 1; test.height = 1;
+        test.getContext("2d").drawImage(hit.el, 0, 0, 1, 1);
+        test.toDataURL();
+        return { drawable: hit.el, srcW: hit.el.naturalWidth, srcH: hit.el.naturalHeight };
+      }
+    } catch (_) {}
+
+    let hdImg = hdImgCache.get(src);
+    if (!hdImg) {
+      const res = await new Promise(resolve =>
+        chrome.runtime.sendMessage({ type: "FETCH_IMAGE_HD", url: src, referer: location.href }, resolve)
+      );
+      if (!res || !res.ok || !res.dataUrl) return null;
+      hdImg = new Image();
+      hdImg.src = res.dataUrl;
+      const loaded = await new Promise(r => {
+        hdImg.onload = () => r(true);
+        hdImg.onerror = () => r(false);
+      });
+      if (!loaded || !hdImg.naturalWidth) return null;
+      if (hdImgCache.size > 16) hdImgCache.clear();
+      hdImgCache.set(src, hdImg);
+    }
+    return { drawable: hdImg, srcW: hdImg.naturalWidth, srcH: hdImg.naturalHeight };
+  }
+
+  async function tryNativeHdCrop(b) {
+    const hits = findIntersectingSourcesForBox(b);
+    if (!hits.length) return null;
+
+    const resolved = await Promise.all(hits.map(async h => {
+      const d = await resolveHdDrawable(h);
+      return d ? { ...h, ...d } : null;
+    }));
+    const valid = resolved.filter(Boolean);
+    if (!valid.length) return null;
+
+    // Gunakan skala resolusi asli tertinggi dari gambar yang kena kotak crop
+    let targetScaleX = 1;
+    let targetScaleY = 1;
+    for (const v of valid) {
+      targetScaleX = Math.max(targetScaleX, v.srcW / v.rect.width);
+      targetScaleY = Math.max(targetScaleY, v.srcH / v.rect.height);
+    }
+
+    // Batasi ukuran maksimum agar browser tetap aman & ringan
+    const MAX_DIM = 6000;
+    let outW = Math.max(1, Math.round(b.w * targetScaleX));
+    let outH = Math.max(1, Math.round(b.h * targetScaleY));
+    if (outW > MAX_DIM || outH > MAX_DIM) {
+      const clamp = Math.min(MAX_DIM / outW, MAX_DIM / outH);
+      targetScaleX *= clamp;
+      targetScaleY *= clamp;
+      outW = Math.max(1, Math.round(b.w * targetScaleX));
+      outH = Math.max(1, Math.round(b.h * targetScaleY));
+    }
+
+    const c = document.createElement("canvas");
+    c.width = outW;
+    c.height = outH;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+
+    for (const v of valid) {
+      const scaleX = v.srcW / v.rect.width;
+      const scaleY = v.srcH / v.rect.height;
+      const sx = Math.max(0, (v.ix1 - v.rect.left) * scaleX);
+      const sy = Math.max(0, (v.iy1 - v.rect.top) * scaleY);
+      const sw = Math.min(v.srcW - sx, (v.ix2 - v.ix1) * scaleX);
+      const sh = Math.min(v.srcH - sy, (v.iy2 - v.iy1) * scaleY);
+      if (sw <= 0 || sh <= 0) continue;
+
+      const dx = (v.ix1 - b.x) * targetScaleX;
+      const dy = (v.iy1 - b.y) * targetScaleY;
+      const dw = (v.ix2 - v.ix1) * targetScaleX;
+      const dh = (v.iy2 - v.iy1) * targetScaleY;
+      ctx.drawImage(v.drawable, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
+
+    return {
+      imageData: c.toDataURL("image/png"),
+      sw: outW,
+      sh: outH,
+      isHd: true,
+      stitched: valid.length > 1
+    };
+  }
+
+  async function saveCrop() {
+    if (!active || box.w < 10 || box.h < 10) return;
+    rememberBox();
+
+    let result = null;
+    try {
+      result = await tryNativeHdCrop(box);
+    } catch (_) {
+      result = null;
+    }
+
+    if (!result) {
+      overlay.style.display = "none";
+      bar.style.display = "none";
+      toast.style.display = "none";
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const cap = await new Promise(resolve => chrome.runtime.sendMessage({ type: "CAPTURE_TAB" }, resolve));
+      bar.style.display = "flex";
+      overlay.style.display = "block";
+
+      if (!cap || !cap.ok) {
+        showToast(cap?.error || "Gagal menangkap layar.", true);
+        return;
+      }
+
+      const img = new Image();
+      img.src = cap.dataUrl;
+      await new Promise(r => { img.onload = r; });
+
+      const dpr = img.naturalWidth / window.innerWidth;
+      const sx = Math.round(box.x * dpr);
+      const sy = Math.round(box.y * dpr);
+      const sw = Math.max(1, Math.round(box.w * dpr));
+      const sh = Math.max(1, Math.round(box.h * dpr));
+
+      const c = document.createElement("canvas");
+      c.width = sw; c.height = sh;
+      c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      result = { imageData: c.toDataURL("image/png"), sw, sh, isHd: false, stitched: false };
+    }
+
+    const up = await new Promise(resolve => chrome.runtime.sendMessage({ type: "UPLOAD_PANEL", imageData: result.imageData }, resolve));
+    if (up && up.ok) {
+      undoStack.push(up.saved);
+      countEl.textContent = `Total di folder: ${up.total} panel`;
+      const tag = result.isHd ? (result.stitched ? "HD Stitch" : "HD Asli") : "Layar";
+      showToast(`Tersimpan (${tag}): ${up.saved} (${result.sw}×${result.sh}px)`);
+    } else {
+      showToast(up?.error || "Gagal menyimpan ke server lokal.", true);
+    }
+  }
+
+  toggleBtn.addEventListener("click", () => setActive(!active));
+  saveBtn.addEventListener("click", saveCrop);
+  exitBtn.addEventListener("click", () => {
+    overlay.remove(); bar.remove(); toast.remove(); style.remove();
+    window.__yoraCropperMounted = false;
+    window.__yoraToggleCropActive = null;
+    window.removeEventListener("keydown", onKey);
+  });
+
+  async function onKey(e) {
+    if (["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+    if (e.key.toLowerCase() === "c" && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      setActive(!active);
+    } else if (active && (((e.key.toLowerCase() === "v") && !e.ctrlKey && !e.metaKey) || e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      saveCrop();
+    } else if (active && e.key === "Escape") {
+      e.preventDefault();
+      setActive(false);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && undoStack.length > 0) {
+      e.preventDefault();
+      const last = undoStack.pop();
+      const del = await new Promise(resolve => chrome.runtime.sendMessage({ type: "DELETE_PANEL", filename: last }, resolve));
+      if (del && del.ok) {
+        countEl.textContent = `Total di folder: ${del.total} panel`;
+        showToast(`Undo: ${last} dihapus`);
+      }
+    }
+  }
+  window.addEventListener("keydown", onKey);
+  setActive(true);
+})();

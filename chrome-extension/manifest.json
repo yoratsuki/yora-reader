@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Kirim ke Yora Reader",
+  "version": "2.9",
+  "description": "Sedot & crop panel manga langsung lewat Chrome ke Yora Reader.",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "scripting",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "128": "icon128.png"
+  },
+  "commands": {
+    "toggle-in-tab-crop": {
+      "suggested_key": {
+        "default": "Alt+Shift+C",
+        "mac": "Command+Shift+C"
+      },
+      "description": "Aktifkan / Toggle Crop Langsung di Tab Ini"
+    },
+    "send-to-yora-reader": {
+      "suggested_key": {
+        "default": "Alt+Shift+Y",
+        "mac": "Command+Shift+Y"
+      },
+      "description": "Buka chapter tab ini di Yora Reader"
+    }
+  }
+}

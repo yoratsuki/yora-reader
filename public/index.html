@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yora Reader v3.2</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  <link rel="stylesheet" href="style.css?v=320" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">📖 Yora Reader <small class="ver-badge">v3.2</small></span>
+    </div>
+    <div class="url-group">
+      <input
+        id="chapterUrl"
+        type="text"
+        placeholder="Paste link judul (/title/...) atau chapter (/chapter/...) MangaDex di sini"
+        autocomplete="off"
+      />
+      <button id="loadBtn" class="btn primary">Buka</button>
+    </div>
+
+    <div class="controls-group">
+      <label class="slider-control" title="Lebar tampilan halaman">
+        <span>Lebar</span>
+        <input id="widthSlider" type="range" min="35" max="100" value="65" />
+        <span id="widthVal" class="val">65%</span>
+      </label>
+
+      <label class="slider-control" title="Jarak / margin antar halaman">
+        <span>Margin</span>
+        <input id="marginSlider" type="range" min="0" max="60" value="0" />
+        <span id="marginVal" class="val">0px</span>
+      </label>
+
+      <button id="downloadChapterBtn" class="btn secondary" disabled>
+        ⬇️ Download 1 Chapter
+      </button>
+      <button id="shutdownServerBtn" class="btn danger-btn" title="Matikan Server Yora Reader (mode tanpa CMD)">⏻</button>
+    </div>
+  </header>
+
+  <div class="tab-bar" id="tabBar">
+    <div class="tab-list" id="tabList"></div>
+    <button id="newTabBtn" class="tab-add-btn" title="Buka Tab Baru (+)">+</button>
+  </div>
+
+  <div class="status-bar" id="chapterMetaBar" hidden>
+    <div class="meta-left">
+      <button id="backToChaptersBtn" class="btn small-btn" hidden>← Daftar Chapter</button>
+      <span id="chapterTitleText"></span>
+    </div>
+    <div class="meta-right">
+      <button id="prevChapterBtn" class="btn small-btn" hidden>◀ Prev</button>
+      <button id="nextChapterBtn" class="btn small-btn" hidden>Next ▶</button>
+      <span id="pageCountText" class="badge"></span>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <main class="reader-container" id="readerContainer">
+      <div class="empty-state" id="emptyState">
+        <h2>Yora Reader</h2>
+        <p>Paste link <b>judul manga</b> atau <b>chapter</b> MangaDex di atas, atau kirim dari web lain lewat Ekstensi Chrome (<kbd>Alt+Shift+Y</kbd>).</p>
+        <p class="hint"><b>Klik halaman manga mana saja</b> untuk <b>Free Crop</b> &bull; <kbd>←</kbd>/<kbd>→</kbd> pindah chapter &bull; <kbd>Ctrl+Z</kbd> undo panel terakhir.</p>
+      </div>
+
+      <section class="chapter-picker" id="chapterPicker" hidden>
+        <div class="chapter-picker-header">
+          <div>
+            <h2 id="pickerMangaTitle">Daftar Chapter</h2>
+            <span id="pickerStats" class="sub"></span>
+          </div>
+          <div class="picker-filters">
+            <input
+              id="chapterSearchInput"
+              class="chapter-search-input"
+              type="search"
+              placeholder="Cari Ch. (mis. 142)..."
+              autocomplete="off"
+            />
+            <label class="lang-filter">
+              <span>Per Hal:</span>
+              <select id="chapterPerPageSelect">
+                <option value="20" selected>20</option>
+                <option value="50">50</option>
+                <option value="0">Semua</option>
+              </select>
+            </label>
+            <label class="lang-filter">
+              <span>Bahasa:</span>
+              <select id="langSelect">
+                <option value="ALL">Semua</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="chapter-pagination" id="chapterPaginationTop" hidden></div>
+        <div class="chapter-grid" id="chapterGrid"></div>
+        <div class="chapter-pagination" id="chapterPaginationBottom" hidden></div>
+      </section>
+
+      <div class="pages-list" id="pagesList"></div>
+
+      <div class="bottom-nav" id="bottomNav" hidden>
+        <button id="bottomPrevBtn" class="btn">◀ Prev Chapter</button>
+        <button id="bottomListBtn" class="btn">☰ Daftar Chapter</button>
+        <button id="bottomNextBtn" class="btn primary">Next Chapter ▶</button>
+      </div>
+    </main>
+
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div>
+          <h3>Panel Terkumpul</h3>
+          <span id="panelCount" class="sub">0 panel</span>
+        </div>
+        <div class="sidebar-actions">
+          <button id="openFolderBtn" class="btn icon-btn" title="Buka folder import_panels">📂</button>
+          <button id="clearAllBtn" class="btn danger-btn" title="Hapus semua panel">Hapus Semua</button>
+        </div>
+      </div>
+      <div class="panel-list" id="panelList"></div>
+    </aside>
+  </div>
+
+  <!-- Popup Free Crop ala CapCut -->
+  <div id="cropModal" class="modal-backdrop" hidden>
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span>✂️ Free Crop</span>
+          <span id="cropSizeBadge" class="badge">0 × 0 px</span>
+        </div>
+        <button id="closeModalBtn" class="modal-close" title="Tutup (Esc)">&times;</button>
+      </div>
+
+      <div class="modal-stage" id="cropStage">
+        <div class="crop-viewport" id="cropViewport">
+          <canvas id="cropCanvas"></canvas>
+          <div class="crop-overlay" id="cropOverlay">
+            <div class="crop-rect" id="cropRect">
+              <div class="guide-h"></div>
+              <div class="guide-v"></div>
+              <div class="handle nw" data-handle="nw"></div>
+              <div class="handle n" data-handle="n"></div>
+              <div class="handle ne" data-handle="ne"></div>
+              <div class="handle e" data-handle="e"></div>
+              <div class="handle se" data-handle="se"></div>
+              <div class="handle s" data-handle="s"></div>
+              <div class="handle sw" data-handle="sw"></div>
+              <div class="handle w" data-handle="w"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <div class="rotation-control">
+          <span>Rotation</span>
+          <input id="rotSlider" type="range" min="-45" max="45" step="0.5" value="0" />
+          <span id="rotVal" class="val">0°</span>
+        </div>
+
+        <div class="modal-actions">
+          <button id="cropResetBtn" class="btn">Reset</button>
+          <button id="cropSaveCloseBtn" class="btn crop-confirm" title="Tekan V atau Enter">Simpan &amp; Tutup <kbd>V</kbd></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lightbox Preview Panel Terkumpul -->
+  <div id="panelPreviewModal" class="modal-backdrop" hidden>
+    <div class="panel-preview-window">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span id="previewPanelName">001.png</span>
+          <span id="previewPanelDim" class="badge">0 × 0 px</span>
+        </div>
+        <div class="preview-header-actions">
+          <button id="previewPrevBtn" class="btn small-btn" title="Panel sebelumnya (←)">◀</button>
+          <button id="previewNextBtn" class="btn small-btn" title="Panel berikutnya (→)">▶</button>
+          <button id="previewDeleteBtn" class="btn danger-btn" title="Hapus panel ini">Hapus</button>
+          <button id="closePreviewBtn" class="modal-close" title="Tutup (Esc)">&times;</button>
+        </div>
+      </div>
+      <div class="panel-preview-stage">
+        <img id="previewPanelImg" alt="Preview Panel" />
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js?v=320"></script>
+</body>
+</html>

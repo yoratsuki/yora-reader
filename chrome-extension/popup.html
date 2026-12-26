@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 310px;
+      background: #14161b;
+      color: #e8eaed;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 14px;
+    }
+    h3 { font-size: 14px; margin-bottom: 6px; }
+    .status { font-size: 12px; color: #9aa0ab; margin-bottom: 12px; line-height: 1.45; }
+    .status.ok { color: #34d399; }
+    .status.err { color: #f87171; }
+    button {
+      width: 100%;
+      padding: 9px 11px;
+      border: none;
+      border-radius: 7px;
+      font-weight: 700;
+      font-size: 12.5px;
+      cursor: pointer;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .btn-primary { background: #10b981; color: #042117; }
+    .btn-primary:hover:not(:disabled) { background: #34d399; }
+    .btn-secondary { background: #242731; color: #e8eaed; border: 1px solid #2e323e; font-weight: 500; }
+    .btn-secondary:hover:not(:disabled) { background: #2f3340; }
+    .btn-ghost {
+      background: transparent;
+      color: #9aa0ab;
+      border: 1px dashed #2e323e;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 6px 10px;
+      justify-content: center;
+    }
+    .btn-ghost:hover { color: #e8eaed; border-color: #4b5563; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .kbd-pill {
+      font-family: monospace;
+      font-size: 10.5px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.28);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .tip { font-size: 11px; color: #7c8391; line-height: 1.4; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <h3>✂️ Yora Reader Bridge</h3>
+  <div id="status" class="status">Mengecek server lokal...</div>
+  <button id="cropInTabBtn" class="btn-primary" disabled>
+    <span>✂️ Crop di Tab Ini</span>
+    <span id="scCropBadge" class="kbd-pill">Alt+Shift+C</span>
+  </button>
+  <button id="sendBtn" class="btn-secondary" disabled>
+    <span>📖 Buka di Yora Reader</span>
+    <span id="scSendBadge" class="kbd-pill">Alt+Shift+Y</span>
+  </button>
+  <button id="shortcutsBtn" class="btn-ghost">⌨️ Atur Shortcut Keyboard di Chrome</button>
+  <div class="tip">Pakai <b>Crop di Tab Ini</b> untuk web anti-hotlink. Di dalam mode crop: <b>C</b> toggle area, <b>V / Enter</b> simpan ke <code>import_panels/</code>.</div>
+  <script src="popup.js"></script>
+</body>
+</html>
