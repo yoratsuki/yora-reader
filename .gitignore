@@ -1,11 +1,24 @@
-# User data, konfigurasi, dan profil browser (jangan pernah di-commit)
+# User data, konfigurasi, kredensial, dan profil browser (jangan pernah di-commit)
 config.json
+autosave_project.json
+youtube_auth.json
 chrome-profile/
+media/
+exports/
+hd_cache/
+tools/
+whisper/
 import_panels/
 downloads/
 chapters/
+saves/
+backups/
 
-# File gambar sementara & artefak temp
+# File media & gambar sementara / artefak temp
+*.mp4
+*.mkv
+*.wav
+*.m4a
 /*.png
 /*.jpg
 /*.jpeg
