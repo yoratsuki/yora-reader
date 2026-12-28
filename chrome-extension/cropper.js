@@ -10,19 +10,41 @@
   const style = document.createElement("style");
   style.textContent = `
     #yora-bar {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
-      background: #14161b; color: #e8eaed; border: 1px solid #2e323e;
-      border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 10px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 12.5px;
-      z-index: 2147483647; box-shadow: 0 12px 32px rgba(0,0,0,0.65);
+      position: fixed; right: 16px; bottom: 16px; width: 178px;
+      background: rgba(11, 19, 43, 0.94); color: #e8f1fb; border: 1px solid #1e3a5f;
+      border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 12px;
+      z-index: 2147483647; box-shadow: 0 8px 24px rgba(0,0,0,0.55);
+      box-sizing: border-box;
     }
+    #yora-bar * { box-sizing: border-box; }
+    #yb-handle {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      cursor: grab; user-select: none; padding-bottom: 4px;
+      border-bottom: 1px solid rgba(56,189,248,0.18);
+    }
+    #yb-handle:active { cursor: grabbing; }
+    #yb-title {
+      font-weight: 700; color: #38BDF8; font-size: 11.5px;
+      display: flex; align-items: center; gap: 4px; white-space: nowrap;
+    }
+    #yb-grip { opacity: 0.6; letter-spacing: -1px; font-size: 11px; }
     #yora-bar button {
-      border: 1px solid #2e323e; background: #242731; color: #fff; padding: 6px 10px;
-      border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border: 1px solid #264065; background: #16233d; color: #e8f1fb; padding: 6px 8px;
+      border-radius: 6px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+      width: 100%; line-height: 1.2; text-align: center;
     }
-    #yora-bar button.primary { background: #10b981; border-color: #10b981; color: #042117; }
-    #yora-bar button.cyan { background: #06b6d4; border-color: #06b6d4; color: #041e26; }
-    #yora-bar button.danger { background: transparent; border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+    #yora-bar button:hover:not(:disabled) { filter: brightness(1.1); }
+    #yora-bar button:disabled { opacity: 0.6; cursor: wait; }
+    #yora-bar button.primary { background: #162848; border-color: rgba(56,189,248,0.55); color: #e0f2fe; }
+    #yora-bar button.cyan { background: #38BDF8; border-color: #38BDF8; color: #0B132B; font-weight: 700; }
+    #yora-bar button.danger {
+      width: auto; padding: 2px 6px; font-size: 13px; line-height: 1;
+      background: transparent; border-color: rgba(239,68,68,0.45); color: #fca5a5;
+    }
+    #yb-count {
+      font-size: 10.5px; color: #94a3b8; text-align: center; line-height: 1.3;
+    }
     #yora-overlay {
       position: fixed; inset: 0; z-index: 2147483646; cursor: default;
       user-select: none; display: none;
@@ -84,11 +106,13 @@
   const bar = document.createElement("div");
   bar.id = "yora-bar";
   bar.innerHTML = `
-    <span style="font-weight:700;color:#34d399">✂️ Yora Crop</span>
+    <div id="yb-handle" title="Geser toolbar ke mana saja">
+      <span id="yb-title"><span id="yb-grip">⋮⋮</span>✂️ Yora Crop</span>
+      <button id="yb-exit" class="danger" title="Tutup Yora Crop">&times;</button>
+    </div>
     <button id="yb-toggle" class="primary">Pilih Area (C)</button>
     <button id="yb-save" class="cyan" style="display:none">Simpan Panel (V)</button>
-    <span id="yb-count" style="color:#9aa0ab">C: Crop &bull; V: Simpan &bull; Ctrl+Z: Undo</span>
-    <button id="yb-exit" class="danger">Tutup</button>
+    <span id="yb-count">C: Crop &bull; V: Simpan &bull; ^Z: Undo</span>
   `;
   document.body.appendChild(bar);
 
@@ -98,10 +122,59 @@
 
   const boxEl = overlay.querySelector("#yora-box");
   const savedBadgeEl = overlay.querySelector("#yora-saved-badge");
+  const barHandle = bar.querySelector("#yb-handle");
   const toggleBtn = bar.querySelector("#yb-toggle");
   const saveBtn = bar.querySelector("#yb-save");
   const countEl = bar.querySelector("#yb-count");
   const exitBtn = bar.querySelector("#yb-exit");
+
+  // Posisi toolbar draggable (default pojok kanan bawah agar tidak menutupi handle bawah crop)
+  function applyBarPos(left, top) {
+    const r = bar.getBoundingClientRect();
+    const maxL = Math.max(8, window.innerWidth - r.width - 8);
+    const maxT = Math.max(8, window.innerHeight - r.height - 8);
+    const cl = Math.max(8, Math.min(Math.round(left), maxL));
+    const ct = Math.max(8, Math.min(Math.round(top), maxT));
+    bar.style.left = `${cl}px`;
+    bar.style.top = `${ct}px`;
+    bar.style.right = "auto";
+    bar.style.bottom = "auto";
+    return { left: cl, top: ct };
+  }
+
+  function clampBarToViewport() {
+    if (bar.style.left && bar.style.left !== "auto") {
+      applyBarPos(parseFloat(bar.style.left), parseFloat(bar.style.top));
+    }
+  }
+
+  try {
+    const savedBar = JSON.parse(localStorage.getItem("yora_bar_pos") || "null");
+    if (savedBar && Number.isFinite(savedBar.left) && Number.isFinite(savedBar.top)) {
+      applyBarPos(savedBar.left, savedBar.top);
+    }
+  } catch (_) {}
+
+  barHandle.addEventListener("mousedown", e => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    e.preventDefault();
+    const r = bar.getBoundingClientRect();
+    const ox = e.clientX - r.left;
+    const oy = e.clientY - r.top;
+    let lastPos = { left: r.left, top: r.top };
+
+    const onMove = mv => {
+      lastPos = applyBarPos(mv.clientX - ox, mv.clientY - oy);
+    };
+    const onUp = () => {
+      try { localStorage.setItem("yora_bar_pos", JSON.stringify(lastPos)); } catch (_) {}
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  });
+  window.addEventListener("resize", clampBarToViewport);
 
   const MIN_BOX = 48;
   let active = false;
@@ -182,8 +255,9 @@
   function setActive(on) {
     active = on;
     overlay.style.display = on ? "block" : "none";
-    saveBtn.style.display = on ? "inline-block" : "none";
+    saveBtn.style.display = on ? "block" : "none";
     toggleBtn.textContent = on ? "Lanjut Scroll (C)" : "Pilih Area (C)";
+    clampBarToViewport();
     if (on) {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -236,7 +310,7 @@
     window.addEventListener("mouseup", onUp);
   });
 
-  // === Native HD Source Cropper v2.10.1 (Referer bypass + Canvas support + Multi-Image Stitch) ===
+  // === Native HD Source Cropper v2.11 (Referer bypass + Canvas support + Multi-Image Stitch) ===
   const hdImgCache = new Map();
 
   function findIntersectingSourcesForBox(b) {
@@ -429,7 +503,7 @@
       const up = await sendBgMessage({ type: "UPLOAD_PANEL", imageData: result.imageData });
       if (up && up.ok) {
         undoStack.push(up.saved);
-        countEl.textContent = `Total di folder: ${up.total} panel`;
+        countEl.textContent = `${up.total} panel tersimpan`;
         const tag = result.isHd ? (result.stitched ? "HD Stitch" : "HD Asli") : "Layar";
         playSavedEffect(up.saved);
         showToast(`Tersimpan (${tag}): ${up.saved} (${result.sw}×${result.sh}px)`);
@@ -452,6 +526,7 @@
     window.__yoraCropperMounted = false;
     window.__yoraToggleCropActive = null;
     window.removeEventListener("keydown", onKey);
+    window.removeEventListener("resize", clampBarToViewport);
   });
 
   async function onKey(e) {
@@ -471,7 +546,7 @@
       const del = await sendBgMessage({ type: "DELETE_PANEL", filename: last });
       if (del && del.ok) {
         undoStack.pop();
-        countEl.textContent = `Total di folder: ${del.total} panel`;
+        countEl.textContent = `${del.total} panel tersimpan`;
         showToast(`Undo: ${last} dihapus`);
       } else {
         showToast(del?.error || "Gagal undo panel di server lokal.", true);

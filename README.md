@@ -5,7 +5,7 @@
 **A lightweight, ad-free, zero-dependency local manga reader, multi-tab chapter browser, and HD panel cropper built for storytelling creators.**
 
 ![Version](https://img.shields.io/badge/version-v3.2-38BDF8?style=for-the-badge&labelColor=0B132B)
-![Extension](https://img.shields.io/badge/Chrome_Extension-v2.10.1-38BDF8?style=for-the-badge&labelColor=0B132B)
+![Extension](https://img.shields.io/badge/Chrome_Extension-v2.11-38BDF8?style=for-the-badge&labelColor=0B132B)
 ![Runtime](https://img.shields.io/badge/Node.js-18+-10b981?style=for-the-badge&logo=node.js&logoColor=white&labelColor=0B132B)
 ![Dependencies](https://img.shields.io/badge/npm_dependencies-0-38BDF8?style=for-the-badge&labelColor=0B132B)
 ![License](https://img.shields.io/badge/license-MIT-f59e0b?style=for-the-badge&labelColor=0B132B)
@@ -24,7 +24,7 @@
 - **Multi-Tab Reading**: Chrome-style tab bar with independent scroll memory per tab. Middle-click (`scroll wheel`) or `Ctrl+Click` chapters to open them in new tabs.
 - **Precision Free Crop Modal**: Click any manga page to crop with guide lines and rotation (`-45°` to `+45°`). Fast keyboard shortcuts: `V` / `Enter` to save & close, `Esc` to close, `Ctrl+Z` to undo the last saved panel.
 - **Sidebar Panel Preview & Real-Time Sync**: Click any collected panel to open the lightbox preview (with dimensions, `←` / `→` navigation, and delete). `fs.watch` + SSE (`/api/panel-events`) updates `import_panels/` live without refreshing.
-- **Companion Chrome Extension v2.10.1 (Manifest V3)**:
+- **Companion Chrome Extension v2.11 (Manifest V3)**:
   - `Alt+Shift+Y`: Send a chapter from any browser tab directly to Yora Reader.
   - `Alt+Shift+C`: Toggle in-tab HD cropping directly on anti-hotlink websites (`C` toggles the selection area, `V` / `Enter` saves to `import_panels/`).
 - **Chapter Downloader & Network Resilience**: Save full chapters to `downloads/`, powered by a built-in zero-dependency HTTP helper (`net.js`) with DNS-over-HTTPS (Cloudflare & Google DNS), IPv4-first lookup, and automatic gzip/deflate/brotli decompression.
@@ -64,7 +64,7 @@ yora-reader/
 ├── net.js                     # DoH, IPv4-first, redirect & decompression helper
 ├── scrapers/                  # Modular MangaDex Public API v5 scraper
 ├── public/                    # Web reader UI (index.html, app.js, style.css, favicon.ico)
-├── chrome-extension/          # Companion Manifest V3 extension (v2.10.1)
+├── chrome-extension/          # Companion Manifest V3 extension (v2.11)
 ├── Yora Reader.vbs            # Silent Windows launcher (app mode)
 ├── Buat Shortcut Desktop.vbs  # Creates Desktop shortcut with yora-reader.ico
 ├── start.bat                  # Console launcher
@@ -77,7 +77,7 @@ yora-reader/
 
 1. Stop any running server using the **`⏻`** button in the top bar.
 2. Pull the latest changes (`git pull`) or overwrite the project files (keep your local `import_panels/` and `downloads/` intact).
-3. Chrome Extension updated to **v2.10.1** (click **Reload** in `chrome://extensions` and refresh open manga tabs).
+3. Chrome Extension updated to **v2.11** (click **Reload** in `chrome://extensions` and refresh open manga tabs).
 4. Start **`Yora Reader.vbs`** as usual.
 
 ## ⚠️ Disclaimer
