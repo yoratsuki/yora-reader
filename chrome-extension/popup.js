@@ -1,4 +1,4 @@
-const SERVER = "http://localhost:3456";
+const SERVER = "http://127.0.0.1:3456";
 const statusEl = document.getElementById("status");
 const cropInTabBtn = document.getElementById("cropInTabBtn");
 const sendBtn = document.getElementById("sendBtn");

@@ -1,6 +1,30 @@
-const SERVER = "http://localhost:3456";
+const SERVER = "http://127.0.0.1:3456";
+const SERVER_OFFLINE_MSG = "Server Yora Reader belum jalan! Buka Yora Reader.vbs dulu ya (port 3456).";
 const READER_RULE_ID = 9001;
 let hdRuleSeq = 0;
+
+async function fetchServerJson(pathname, options = {}) {
+  let res;
+  try {
+    res = await fetch(`${SERVER}${pathname}`, options);
+  } catch (err) {
+    const isOffline = err?.name === "TypeError" || /failed to fetch/i.test(err?.message || "");
+    throw new Error(isOffline ? SERVER_OFFLINE_MSG : (err?.message || "Gagal terhubung ke server lokal."));
+  }
+  const text = await res.text();
+  let data = {};
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch (_) {
+      throw new Error(`Respon server tidak valid (HTTP ${res.status}).`);
+    }
+  }
+  if (!res.ok) {
+    throw new Error(data.error || `Server error (HTTP ${res.status}).`);
+  }
+  return data;
+}
 
 async function setReaderImageRule(sourceUrl) {
   const origin = new URL(sourceUrl).origin + "/";
@@ -107,13 +131,11 @@ function extractMangaPagesInTab() {
 async function importPayloadToReader(payload) {
   const { title, sourceUrl, pages } = payload;
   await setReaderImageRule(sourceUrl);
-  const res = await fetch(`${SERVER}/api/import/direct`, {
+  const data = await fetchServerJson("/api/import/direct", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ title, sourceUrl, pages })
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Gagal mengirim ke server lokal.");
   chrome.tabs.create({ url: data.readerUrl });
 }
 
@@ -157,21 +179,26 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg.type === "PING_SERVER") {
+    fetchServerJson("/api/ping")
+      .then(d => sendResponse({ ok: true, version: d.version || "" }))
+      .catch(err => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
   if (msg.type === "UPLOAD_PANEL") {
-    fetch(`${SERVER}/api/panels/save`, {
+    fetchServerJson("/api/panels/save", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ imageData: msg.imageData })
     })
-      .then(r => r.json().then(d => ({ ok: r.ok, d })))
-      .then(({ ok, d }) => sendResponse(ok ? { ok: true, saved: d.saved, total: d.panels?.length || 0 } : { ok: false, error: d.error }))
+      .then(d => sendResponse({ ok: true, saved: d.saved, total: d.panels?.length || 0 }))
       .catch(err => sendResponse({ ok: false, error: err.message }));
     return true;
   }
 
   if (msg.type === "DELETE_PANEL") {
-    fetch(`${SERVER}/api/panels/${encodeURIComponent(msg.filename)}`, { method: "DELETE" })
-      .then(r => r.json())
+    fetchServerJson(`/api/panels/${encodeURIComponent(msg.filename)}`, { method: "DELETE" })
       .then(d => sendResponse({ ok: true, total: d.panels?.length || 0 }))
       .catch(err => sendResponse({ ok: false, error: err.message }));
     return true;

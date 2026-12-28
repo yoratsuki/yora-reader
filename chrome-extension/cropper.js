@@ -24,12 +24,27 @@
     #yora-bar button.cyan { background: #06b6d4; border-color: #06b6d4; color: #041e26; }
     #yora-bar button.danger { background: transparent; border-color: rgba(239,68,68,0.5); color: #fca5a5; }
     #yora-overlay {
-      position: fixed; inset: 0; z-index: 2147483646; cursor: crosshair;
+      position: fixed; inset: 0; z-index: 2147483646; cursor: default;
       user-select: none; display: none;
     }
     #yora-box {
       position: absolute; border: 2px solid #ffffff;
       box-shadow: 0 0 0 9999px rgba(0,0,0,0.62); cursor: move;
+    }
+    #yora-box.yora-saved-pulse {
+      border-color: #38BDF8;
+    }
+    #yora-saved-badge {
+      position: absolute; top: 8px; right: 8px;
+      background: rgba(11, 19, 43, 0.92); color: #38BDF8;
+      border: 1px solid #38BDF8; border-radius: 6px;
+      padding: 3px 8px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap;
+      pointer-events: none; opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+    #yora-saved-badge.show {
+      opacity: 1;
     }
     #yora-box .yh { position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed rgba(255,255,255,0.45); pointer-events: none; }
     #yora-box .yv { position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px dashed rgba(255,255,255,0.45); pointer-events: none; }
@@ -48,6 +63,7 @@
       background: #14161b; color: #34d399; border: 1px solid #10b981;
       padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
       z-index: 2147483647; display: none; font-family: sans-serif;
+      max-width: min(92vw, 520px); text-align: center;
     }
   `;
   document.head.appendChild(style);
@@ -57,6 +73,7 @@
   overlay.innerHTML = `
     <div id="yora-box">
       <div class="yh"></div><div class="yv"></div>
+      <div id="yora-saved-badge"></div>
       <div class="h nw" data-h="nw"></div><div class="h n" data-h="n"></div><div class="h ne" data-h="ne"></div>
       <div class="h e" data-h="e"></div><div class="h se" data-h="se"></div><div class="h s" data-h="s"></div>
       <div class="h sw" data-h="sw"></div><div class="h w" data-h="w"></div>
@@ -80,19 +97,24 @@
   document.body.appendChild(toast);
 
   const boxEl = overlay.querySelector("#yora-box");
+  const savedBadgeEl = overlay.querySelector("#yora-saved-badge");
   const toggleBtn = bar.querySelector("#yb-toggle");
   const saveBtn = bar.querySelector("#yb-save");
   const countEl = bar.querySelector("#yb-count");
   const exitBtn = bar.querySelector("#yb-exit");
 
+  const MIN_BOX = 48;
   let active = false;
+  let isSaving = false;
   let undoStack = [];
   let box = { x: 0, y: 0, w: 0, h: 0 };
   let toastTimer = null;
+  let savedFxTimer = null;
+  let savedBadgeTimer = null;
 
   try {
     const saved = JSON.parse(localStorage.getItem("yora_last_crop_box") || "null");
-    if (saved && saved.w >= 20 && saved.h >= 20) box = saved;
+    if (saved && saved.w >= MIN_BOX && saved.h >= MIN_BOX) box = saved;
   } catch (_) {}
 
   function rememberBox() {
@@ -105,7 +127,49 @@
     toast.style.borderColor = isErr ? "#ef4444" : "#10b981";
     toast.style.display = "block";
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toast.style.display = "none"; }, 2200);
+    toastTimer = setTimeout(() => { toast.style.display = "none"; }, isErr ? 3600 : 2200);
+  }
+
+  function sendBgMessage(payload) {
+    return new Promise(resolve => {
+      try {
+        chrome.runtime.sendMessage(payload, res => {
+          if (chrome.runtime.lastError) {
+            const msg = chrome.runtime.lastError.message || "";
+            resolve({
+              ok: false,
+              error: /context invalidated/i.test(msg)
+                ? "Ekstensi baru di-reload. Refresh tab ini dulu ya!"
+                : msg
+            });
+            return;
+          }
+          resolve(res);
+        });
+      } catch (err) {
+        const msg = err?.message || "";
+        resolve({
+          ok: false,
+          error: /context invalidated/i.test(msg)
+            ? "Ekstensi baru di-reload. Refresh tab ini dulu ya!"
+            : (msg || "Gagal berkomunikasi dengan ekstensi.")
+        });
+      }
+    });
+  }
+
+  function playSavedEffect(filename) {
+    savedBadgeEl.textContent = `✓ ${filename}`;
+    boxEl.classList.add("yora-saved-pulse");
+    savedBadgeEl.classList.add("show");
+    clearTimeout(savedFxTimer);
+    clearTimeout(savedBadgeTimer);
+    savedFxTimer = setTimeout(() => {
+      boxEl.classList.remove("yora-saved-pulse");
+    }, 320);
+    savedBadgeTimer = setTimeout(() => {
+      savedBadgeEl.classList.remove("show");
+    }, 1050);
   }
 
   function syncBox() {
@@ -123,11 +187,11 @@
     if (on) {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      if (box.w < 20 || box.h < 20) {
+      if (box.w < MIN_BOX || box.h < MIN_BOX) {
         box = { x: Math.round(vw * 0.25), y: Math.round(vh * 0.15), w: Math.round(vw * 0.5), h: Math.round(vh * 0.65) };
       } else {
-        box.w = Math.min(box.w, vw);
-        box.h = Math.min(box.h, vh);
+        box.w = Math.min(Math.max(box.w, MIN_BOX), vw);
+        box.h = Math.min(Math.max(box.h, MIN_BOX), vh);
         box.x = Math.max(0, Math.min(box.x, vw - box.w));
         box.y = Math.max(0, Math.min(box.y, vh - box.h));
       }
@@ -138,31 +202,27 @@
 
   overlay.addEventListener("mousedown", e => {
     if (e.button !== 0) return;
+    const h = e.target.dataset?.h || null;
+    const isMove = !h && e.target === boxEl;
+    // Abaikan klik/drag di luar area crop supaya kotak tidak rusak/hilang kalau kepencet
+    if (!h && !isMove) return;
+
     e.preventDefault();
     const sx = e.clientX, sy = e.clientY;
     const sb = { ...box };
-    const h = e.target.dataset?.h || null;
-    const isMove = !h && e.target === boxEl;
-    const isNew = !h && !isMove;
-    const MIN = 20;
 
     const onMove = mv => {
       const dx = mv.clientX - sx, dy = mv.clientY - sy;
       const vw = window.innerWidth, vh = window.innerHeight;
-      if (isNew) {
-        const cx = Math.max(0, Math.min(mv.clientX, vw));
-        const cy = Math.max(0, Math.min(mv.clientY, vh));
-        box.x = Math.min(sx, cx); box.y = Math.min(sy, cy);
-        box.w = Math.max(MIN, Math.abs(cx - sx)); box.h = Math.max(MIN, Math.abs(cy - sy));
-      } else if (isMove) {
+      if (isMove) {
         box.x = Math.max(0, Math.min(sb.x + dx, vw - sb.w));
         box.y = Math.max(0, Math.min(sb.y + dy, vh - sb.h));
       } else {
         let l = sb.x, t = sb.y, r = sb.x + sb.w, b = sb.y + sb.h;
-        if (h.includes("w")) l = Math.max(0, Math.min(sb.x + dx, r - MIN));
-        if (h.includes("e")) r = Math.min(vw, Math.max(sb.x + sb.w + dx, l + MIN));
-        if (h.includes("n")) t = Math.max(0, Math.min(sb.y + dy, b - MIN));
-        if (h.includes("s")) b = Math.min(vh, Math.max(sb.y + sb.h + dy, t + MIN));
+        if (h.includes("w")) l = Math.max(0, Math.min(sb.x + dx, r - MIN_BOX));
+        if (h.includes("e")) r = Math.min(vw, Math.max(sb.x + sb.w + dx, l + MIN_BOX));
+        if (h.includes("n")) t = Math.max(0, Math.min(sb.y + dy, b - MIN_BOX));
+        if (h.includes("s")) b = Math.min(vh, Math.max(sb.y + sb.h + dy, t + MIN_BOX));
         box = { x: l, y: t, w: r - l, h: b - t };
       }
       syncBox();
@@ -176,7 +236,7 @@
     window.addEventListener("mouseup", onUp);
   });
 
-  // === Native HD Source Cropper v2.9 (Referer bypass + Canvas support + Multi-Image Stitch) ===
+  // === Native HD Source Cropper v2.10.1 (Referer bypass + Canvas support + Multi-Image Stitch) ===
   const hdImgCache = new Map();
 
   function findIntersectingSourcesForBox(b) {
@@ -243,9 +303,7 @@
 
     let hdImg = hdImgCache.get(src);
     if (!hdImg) {
-      const res = await new Promise(resolve =>
-        chrome.runtime.sendMessage({ type: "FETCH_IMAGE_HD", url: src, referer: location.href }, resolve)
-      );
+      const res = await sendBgMessage({ type: "FETCH_IMAGE_HD", url: src, referer: location.href });
       if (!res || !res.ok || !res.dataUrl) return null;
       hdImg = new Image();
       hdImg.src = res.dataUrl;
@@ -324,61 +382,72 @@
   }
 
   async function saveCrop() {
-    if (!active || box.w < 10 || box.h < 10) return;
+    if (!active || isSaving || box.w < 10 || box.h < 10) return;
+    isSaving = true;
+    saveBtn.disabled = true;
     rememberBox();
 
-    let result = null;
     try {
-      result = await tryNativeHdCrop(box);
-    } catch (_) {
-      result = null;
-    }
-
-    if (!result) {
-      overlay.style.display = "none";
-      bar.style.display = "none";
-      toast.style.display = "none";
-      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-
-      const cap = await new Promise(resolve => chrome.runtime.sendMessage({ type: "CAPTURE_TAB" }, resolve));
-      bar.style.display = "flex";
-      overlay.style.display = "block";
-
-      if (!cap || !cap.ok) {
-        showToast(cap?.error || "Gagal menangkap layar.", true);
-        return;
+      let result = null;
+      try {
+        result = await tryNativeHdCrop(box);
+      } catch (_) {
+        result = null;
       }
 
-      const img = new Image();
-      img.src = cap.dataUrl;
-      await new Promise(r => { img.onload = r; });
+      if (!result) {
+        overlay.style.display = "none";
+        bar.style.display = "none";
+        toast.style.display = "none";
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
-      const dpr = img.naturalWidth / window.innerWidth;
-      const sx = Math.round(box.x * dpr);
-      const sy = Math.round(box.y * dpr);
-      const sw = Math.max(1, Math.round(box.w * dpr));
-      const sh = Math.max(1, Math.round(box.h * dpr));
+        const cap = await sendBgMessage({ type: "CAPTURE_TAB" });
+        bar.style.display = "flex";
+        overlay.style.display = "block";
 
-      const c = document.createElement("canvas");
-      c.width = sw; c.height = sh;
-      c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-      result = { imageData: c.toDataURL("image/png"), sw, sh, isHd: false, stitched: false };
-    }
+        if (!cap || !cap.ok) {
+          showToast(cap?.error || "Gagal menangkap layar.", true);
+          return;
+        }
 
-    const up = await new Promise(resolve => chrome.runtime.sendMessage({ type: "UPLOAD_PANEL", imageData: result.imageData }, resolve));
-    if (up && up.ok) {
-      undoStack.push(up.saved);
-      countEl.textContent = `Total di folder: ${up.total} panel`;
-      const tag = result.isHd ? (result.stitched ? "HD Stitch" : "HD Asli") : "Layar";
-      showToast(`Tersimpan (${tag}): ${up.saved} (${result.sw}×${result.sh}px)`);
-    } else {
-      showToast(up?.error || "Gagal menyimpan ke server lokal.", true);
+        const img = new Image();
+        img.src = cap.dataUrl;
+        await new Promise(r => { img.onload = r; });
+
+        const dpr = img.naturalWidth / window.innerWidth;
+        const sx = Math.round(box.x * dpr);
+        const sy = Math.round(box.y * dpr);
+        const sw = Math.max(1, Math.round(box.w * dpr));
+        const sh = Math.max(1, Math.round(box.h * dpr));
+
+        const c = document.createElement("canvas");
+        c.width = sw; c.height = sh;
+        c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        result = { imageData: c.toDataURL("image/png"), sw, sh, isHd: false, stitched: false };
+      }
+
+      const up = await sendBgMessage({ type: "UPLOAD_PANEL", imageData: result.imageData });
+      if (up && up.ok) {
+        undoStack.push(up.saved);
+        countEl.textContent = `Total di folder: ${up.total} panel`;
+        const tag = result.isHd ? (result.stitched ? "HD Stitch" : "HD Asli") : "Layar";
+        playSavedEffect(up.saved);
+        showToast(`Tersimpan (${tag}): ${up.saved} (${result.sw}×${result.sh}px)`);
+      } else {
+        showToast(up?.error || "Gagal menyimpan ke server lokal.", true);
+      }
+    } finally {
+      isSaving = false;
+      saveBtn.disabled = false;
     }
   }
 
   toggleBtn.addEventListener("click", () => setActive(!active));
   saveBtn.addEventListener("click", saveCrop);
   exitBtn.addEventListener("click", () => {
+    clearTimeout(toastTimer);
+    clearTimeout(savedFxTimer);
+    clearTimeout(savedBadgeTimer);
     overlay.remove(); bar.remove(); toast.remove(); style.remove();
     window.__yoraCropperMounted = false;
     window.__yoraToggleCropActive = null;
@@ -398,14 +467,22 @@
       setActive(false);
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && undoStack.length > 0) {
       e.preventDefault();
-      const last = undoStack.pop();
-      const del = await new Promise(resolve => chrome.runtime.sendMessage({ type: "DELETE_PANEL", filename: last }, resolve));
+      const last = undoStack[undoStack.length - 1];
+      const del = await sendBgMessage({ type: "DELETE_PANEL", filename: last });
       if (del && del.ok) {
+        undoStack.pop();
         countEl.textContent = `Total di folder: ${del.total} panel`;
         showToast(`Undo: ${last} dihapus`);
+      } else {
+        showToast(del?.error || "Gagal undo panel di server lokal.", true);
       }
     }
   }
   window.addEventListener("keydown", onKey);
   setActive(true);
+  sendBgMessage({ type: "PING_SERVER" }).then(res => {
+    if (!res || !res.ok) {
+      showToast(res?.error || "Server Yora Reader belum jalan! Buka Yora Reader.vbs dulu ya (port 3456).", true);
+    }
+  });
 })();
